@@ -1,0 +1,158 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard | Habit Tracker{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='dialogs.js') }}" defer></script>{% endblock %}
+
+{% macro saved_view() %}
+  <input type="hidden" name="form_token" value="{{ form_token }}">
+  <input type="hidden" name="view" value="{{ window.view }}">
+  <input type="hidden" name="date" value="{{ selected.isoformat() }}">
+{% endmacro %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <h1>Your habits</h1>
+    <p class="subtitle">Check off a habit on the day you did it.</p>
+  </div>
+  <button class="button button--primary" type="button" data-open-dialog="add-habit">+ Add habit</button>
+</div>
+
+<section class="panel calendar" aria-labelledby="calendar-title">
+  <div class="calendar-toolbar">
+    <h2 id="calendar-title">{{ window.title }}</h2>
+    <div class="calendar-controls">
+      <nav class="segmented" aria-label="Calendar view">
+        {% for choice in ['week', 'month'] %}
+          <a href="{{ url_for('dashboard', view=choice, date=selected.isoformat()) }}"{% if window.view == choice %} aria-current="true"{% endif %}>{{ choice|capitalize }}</a>
+        {% endfor %}
+      </nav>
+      <nav class="date-nav" aria-label="Calendar date">
+        {% if window.previous %}
+          <a class="button button--icon" href="{{ url_for('dashboard', view=window.view, date=window.previous.isoformat()) }}" aria-label="Previous {{ window.view }}" title="Previous {{ window.view }}">‹</a>
+        {% else %}
+          <span class="button button--icon" aria-disabled="true">‹</span>
+        {% endif %}
+        <a class="button button--plain" href="{{ url_for('dashboard', view=window.view) }}">Today</a>
+        {% if window.following %}
+          <a class="button button--icon" href="{{ url_for('dashboard', view=window.view, date=window.following.isoformat()) }}" aria-label="Next {{ window.view }}" title="Next {{ window.view }}">›</a>
+        {% else %}
+          <span class="button button--icon" aria-disabled="true">›</span>
+        {% endif %}
+      </nav>
+    </div>
+  </div>
+
+  {% if rows %}
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Habit calendar, scroll for more dates">
+      <table class="calendar-grid calendar-grid--{{ window.view }}">
+        <caption class="sr-only">Check-offs for {{ window.title }}</caption>
+        <thead>
+          <tr>
+            <th class="habit-column" scope="col">Habit</th>
+            {% for day in window.days %}
+              <th class="calendar-day{% if day == today %} calendar-today{% endif %}" scope="col" data-date="{{ day.isoformat() }}" aria-label="{{ day.strftime('%A, %d %B %Y') }}{% if day == today %}, today{% endif %}">
+                <span class="day-name">{{ day.strftime('%a') }}</span><span class="day-number">{{ day.day }}</span>
+              </th>
+            {% endfor %}
+            <th class="streak-column" scope="col">Longest streak</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            {% set habit = row.habit %}
+            <tr id="habit-{{ habit.id }}">
+              <th class="habit-column" scope="row">
+                <span class="habit-name">{{ habit.name }}</span>
+                <span class="frequency">{{ habit.periodicity|capitalize }}</span>
+                {% if habit.description %}<span class="habit-description">{{ habit.description }}</span>{% endif %}
+                <div class="row-actions">
+                  <button type="button" class="text-button" data-open-dialog="edit-{{ habit.id }}" aria-label="Edit {{ habit.name }}">Edit</button>
+                  <button type="button" class="text-button text-button--danger" data-open-dialog="delete-{{ habit.id }}" aria-label="Delete {{ habit.name }}">Delete</button>
+                </div>
+              </th>
+              {% for cell in row.cells %}
+                {% set label = habit.name ~ ' on ' ~ cell.day.isoformat() %}
+                <td class="calendar-day{% if cell.day == today %} calendar-today{% endif %}" data-day="{{ cell.day.isoformat() }}" data-state="{{ cell.state }}">
+                  {% if cell.state in ['check', 'undo'] %}
+                    {% set is_undo = cell.state == 'undo' %}
+                    {% set action_label = ('Undo ' if is_undo else 'Check off ') ~ label %}
+                    <form class="tick-form" method="post" action="{{ url_for('undo' if is_undo else 'check_off', habit_id=habit.id) }}">
+                      {{ saved_view() }}
+                      <input type="hidden" name="day" value="{{ cell.day.isoformat() }}">
+                      {% if is_undo %}<input type="hidden" name="completion_id" value="{{ cell.completion_id }}">{% endif %}
+                      <button class="tick{% if is_undo %} tick--done{% endif %}" type="submit" title="{{ action_label }}" aria-label="{{ action_label }}">{% if is_undo %}<span aria-hidden="true">✓</span>{% endif %}</button>
+                    </form>
+                  {% else %}
+                    <span class="tick {{ 'tick--done' if cell.state == 'complete' else 'tick--disabled' }}" title="{{ cell.reason }}">
+                      <span aria-hidden="true">{{ '✓' if cell.state == 'complete' else '·' }}</span>
+                      <span class="sr-only">{{ label }}. {{ cell.reason }}.</span>
+                    </span>
+                  {% endif %}
+                </td>
+              {% endfor %}
+              <td class="streak-column"><span class="streak-value">{{ row.streak|streak_label }}</span></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <ul class="calendar-legend" aria-label="Calendar symbols">
+      <li><span class="legend-square" aria-hidden="true"></span> Available</li>
+      <li><span class="legend-square legend-square--done" aria-hidden="true">✓</span> Completed</li>
+      <li><span class="legend-square legend-square--disabled" aria-hidden="true">·</span> Unavailable</li>
+    </ul>
+  {% else %}
+    <p class="empty">Add your first habit to get started.</p>
+  {% endif %}
+</section>
+
+<dialog id="add-habit" class="habit-dialog" aria-labelledby="add-title">
+  <form method="post" action="{{ url_for('add_habit') }}">
+    {{ saved_view() }}
+    <h2 id="add-title">Add habit</h2>
+    <label for="add-name">Name</label>
+    <input id="add-name" name="name" required autofocus>
+    <label for="add-description">Description <span class="muted">(optional)</span></label>
+    <textarea id="add-description" name="description" rows="3"></textarea>
+    <label for="add-periodicity">Schedule</label>
+    <select id="add-periodicity" name="periodicity">
+      <option value="daily">Daily</option>
+      <option value="weekly">Weekly</option>
+    </select>
+    <div class="dialog-actions">
+      <button class="button" type="button" data-close-dialog>Cancel</button>
+      <button class="button button--primary" type="submit">Add habit</button>
+    </div>
+  </form>
+</dialog>
+
+{% for row in rows %}
+  {% set habit = row.habit %}
+  <dialog id="edit-{{ habit.id }}" class="habit-dialog" aria-labelledby="edit-title-{{ habit.id }}">
+    <form method="post" action="{{ url_for('edit_habit', habit_id=habit.id) }}">
+      {{ saved_view() }}
+      <h2 id="edit-title-{{ habit.id }}">Edit habit</h2>
+      <label for="edit-name-{{ habit.id }}">Name</label>
+      <input id="edit-name-{{ habit.id }}" name="name" value="{{ habit.name }}" required autofocus>
+      <label for="edit-description-{{ habit.id }}">Description <span class="muted">(optional)</span></label>
+      <textarea id="edit-description-{{ habit.id }}" name="description" rows="3">{{ habit.description or '' }}</textarea>
+      <p class="schedule-note">{{ habit.periodicity|capitalize }} schedule is fixed.</p>
+      <div class="dialog-actions">
+        <button class="button" type="button" data-close-dialog>Cancel</button>
+        <button class="button button--primary" type="submit">Save changes</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="delete-{{ habit.id }}" class="habit-dialog" aria-labelledby="delete-title-{{ habit.id }}">
+    <form method="post" action="{{ url_for('delete_habit', habit_id=habit.id) }}">
+      {{ saved_view() }}
+      <h2 id="delete-title-{{ habit.id }}">Delete habit?</h2>
+      <p>Deleting <strong>{{ habit.name }}</strong> also removes its check-offs.</p>
+      <div class="dialog-actions">
+        <button class="button" type="button" data-close-dialog autofocus>Cancel</button>
+        <button class="button button--danger" type="submit">Delete habit</button>
+      </div>
+    </form>
+  </dialog>
+{% endfor %}
+{% endblock %}

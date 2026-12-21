@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Habit Tracker{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {% block scripts %}{% endblock %}
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="wordmark" href="{{ url_for('dashboard') }}">
+        <span class="brand-mark" aria-hidden="true">✓</span> Habit Tracker
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="{{ url_for('dashboard') }}"{% if request.endpoint == 'dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
+        <a href="{{ url_for('statistics') }}"{% if request.endpoint == 'statistics' %} aria-current="page"{% endif %}>Analytics</a>
+      </nav>
+    </div>
+  </header>
+  <main class="shell page" id="main-content">
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+      <div class="notice notice--{{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</div>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

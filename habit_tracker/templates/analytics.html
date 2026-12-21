@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+{% block title %}Analytics | Habit Tracker{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <h1>Analytics</h1>
+    <p class="subtitle">See your longest runs of consecutive days or weeks.</p>
+  </div>
+</div>
+
+<section class="leader-panel" aria-labelledby="overall-title">
+  <h2 id="overall-title">Overall longest streak</h2>
+  {% if leaders %}
+    <ul class="leaders">
+      {% for habit, streak in leaders %}
+        <li><span class="leader-value">{{ streak|streak_label }}</span><span>{{ habit.name }}</span></li>
+      {% endfor %}
+    </ul>
+    {% if leaders|length > 1 %}<p class="tie-note">These habits are tied by number of completed periods.</p>{% endif %}
+  {% else %}
+    <p class="leader-value">No streak yet.</p>
+  {% endif %}
+</section>
+
+<section class="panel analysis" aria-labelledby="analysis-title">
+  <div class="calendar-toolbar">
+    <h2 id="analysis-title">Streaks by habit</h2>
+    <nav class="segmented" aria-label="Filter habits by schedule">
+      {% for choice in ['all', 'daily', 'weekly'] %}
+        <a href="{{ url_for('statistics', periodicity=choice) }}"{% if selected == choice %} aria-current="true"{% endif %}>{{ choice|capitalize }}</a>
+      {% endfor %}
+    </nav>
+  </div>
+  {% if rows %}
+    <table class="stats-table">
+      <thead><tr><th scope="col">Habit</th><th scope="col">Schedule</th><th scope="col">Longest streak</th></tr></thead>
+      <tbody>
+        {% for habit, streak in rows %}
+          <tr id="stat-{{ habit.id }}">
+            <th scope="row">{{ habit.name }}</th>
+            <td>{{ habit.periodicity|capitalize }}</td>
+            <td class="streak-value">{{ streak|streak_label }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="empty">{{ 'No habits yet.' if selected == 'all' else 'No ' ~ selected ~ ' habits yet.' }}</p>
+  {% endif %}
+</section>
+{% endblock %}
